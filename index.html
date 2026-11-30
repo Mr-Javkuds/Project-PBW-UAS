@@ -317,6 +317,85 @@
         right: 0; font-size: .75rem; 
       }
     }
+
+    /* Warna khusus saat tombol Dark dipilih */
+    body.dark-theme { 
+      background: #20211f; color: #e8ddd8; 
+    }
+    body.dark-theme .navbar, body.dark-theme .footer-section { 
+      background: #20211f !important; color: #e8ddd8; 
+    }
+    body.dark-theme .navbar .nav-brand, body.dark-theme .navbar .nav-link { 
+      color: #e8ddd8 !important; 
+    }
+    body.dark-theme .navbar .navbar-toggler { 
+      border-color: #8c817d; 
+    }
+    body.dark-theme .navbar .navbar-toggler-icon { 
+      filter: invert(1); 
+    }
+
+    body.dark-theme .hero { 
+      background: #491820 !important; color: #f0e5e0; 
+    }
+    body.dark-theme .hero-title { 
+      color: #f0e5e0; 
+    }
+    body.dark-theme .hero-title em, body.dark-theme .hero-kicker { 
+      color: #e5a0a4 !important; 
+    }
+    body.dark-theme .hero-copy { 
+      color: #d2bfba !important; 
+    }
+    body.dark-theme .hero-link, body.dark-theme .hero-link:hover { 
+      background: #e5a0a4 !important; border-color: #e5a0a4; color: #2d171a !important; 
+    }
+    body.dark-theme .image-caption { 
+      background: #f3e8e5 !important; color: #321b1e !important; 
+    }
+
+    body.dark-theme .article-section, body.dark-theme .schedule-section, body.dark-theme .profile-section { 
+      background: #252522 !important; color: #e8ddd8; 
+    }
+    body.dark-theme .gallery-section { 
+      background: #302226 !important; color: #e8ddd8; 
+    }
+    body.dark-theme .article-heading, body.dark-theme .schedule-heading, body.dark-theme .profile-heading { 
+      border-color: #514744; color: #f0e5e0; 
+    }
+    body.dark-theme .article-kicker, body.dark-theme .schedule-kicker, body.dark-theme .profile-kicker, body.dark-theme .article-meta { 
+      color: #e5a0a4; 
+    }
+    body.dark-theme .article-intro, body.dark-theme .gallery-intro, body.dark-theme .schedule-intro, body.dark-theme .profile-intro { 
+      color: #cbbab5; 
+    }
+    body.dark-theme .card, body.dark-theme .card-header, body.dark-theme .card-footer { 
+      background: #302e2b !important; border-color: #514944; color: #e8ddd8; 
+    }
+    body.dark-theme .article-card .card-title, body.dark-theme .schedule-class h3, body.dark-theme .profile-card .card-header { 
+      color: #f0e5e0; 
+    }
+    body.dark-theme .article-card .card-text, body.dark-theme .schedule-room, body.dark-theme .profile-table th { 
+      color: #cbbab5; 
+    }
+    body.dark-theme .schedule-day { 
+      color: #302321; 
+    }
+    body.dark-theme .schedule-note { 
+      color: #e5a0a4; 
+    }
+    body.dark-theme .profile-table td { 
+      color: #e8ddd8; 
+    }
+    body.dark-theme .profile-table a { 
+      color: #e5a0a4; 
+    }
+    body.dark-theme .gallery-frame { 
+      background: #20211f; 
+    }
+    body.dark-theme .gallery-heading { 
+      border-color: #514744; color: #f0e5e0; 
+    }
   </style>
 </head>
 <body>
@@ -332,13 +411,34 @@
       </button>
       <div class="collapse navbar-collapse" id="mainNav">
         <ul class="navbar-nav ms-auto gap-lg-4">
-          <li class="nav-item"><a class="nav-link" href="#hero">Home</a></li>
-          <li class="nav-item"><a class="nav-link" href="#article">Article</a></li>
-          <li class="nav-item"><a class="nav-link" href="#gallery">Gallery</a></li>
-          <li class="nav-item"><a class="nav-link" href="#schedule">Schedule</a></li>
-          <li class="nav-item"><a class="nav-link" href="#profile">Profile</a></li>
-          <li class="nav-item"><button type="button" class="btn btn-dark btn-sm" onclick="ubahTema('dark')"><i class="bi bi-moon-fill me-1" aria-hidden="true"></i>Dark</button></li>
-          <li class="nav-item"><button type="button" class="btn btn-warning btn-sm" onclick="ubahTema('light')"><i class="bi bi-sun-fill me-1" aria-hidden="true"></i>Light</button></li>
+          <li class="nav-item">
+            <a class="nav-link" href="#hero">Home</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#article">Article</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#gallery">Gallery</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#schedule">Schedule</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#profile">Profile</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="login.php" target="_blank">Login</a>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-dark btn-sm" onclick="ubahTema('dark')">
+              <i class="bi bi-moon-fill me-1" aria-hidden="true"></i>Dark
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-warning btn-sm" onclick="ubahTema('light')">
+              <i class="bi bi-sun-fill me-1" aria-hidden="true"></i>Light
+            </button>
+          </li>
         </ul>
       </div>
     </div>
@@ -782,23 +882,12 @@
   </script>
   <script>
     function ubahTema(tema) {
-      const warnaLatar = tema === "dark" ? "#20231f" : "";
-      const warnaTeks = tema === "dark" ? "#f8f9fa" : "";
-
-      document.body.style.backgroundColor = warnaLatar;
-      document.body.style.color = warnaTeks;
-
-      document.querySelectorAll("nav, section, footer, .card, .card-header, .card-footer, .image-caption").forEach(function (elemen) {
-        elemen.style.backgroundColor = warnaLatar;
-      });
-
-      document.querySelectorAll("nav a, section *, footer *").forEach(function (elemen) {
-        elemen.style.color = warnaTeks;
-      });
+      document.body.classList.toggle("dark-theme", tema === "dark");
     }
   </script>
 </body>
 </html>
+
 
 
 
