@@ -1,3 +1,8 @@
+<?php
+//menyertakan code dari file koneksi
+include "connection.php";
+?>
+
 <!doctype html>
 <html lang="id">
 <head>
@@ -493,79 +498,48 @@
       <p class="article-intro mx-auto mb-5">
         Seluruh koleksi foto Dino yang lolos sensor (harap dipahami), lengkap dengan catatan berdasarkan isi fotonya.
       </p>
+
+      <?php
+      $sql = "SELECT * FROM article ORDER BY tanggal DESC";
+      $hasil = $conn->query($sql);
+      ?>
+
       <div class="row row-cols-1 row-cols-md-3 g-4 justify-content-center text-start">
-        <div class="col">
-          <article class="card article-card h-100">
-            <div class="article-photo">
-              <img src="img/IMG_20230613_082317.jpg" class="photo" alt="Pemandangan lapangan basket dari balik pagar besi" loading="lazy">
-              <span class="article-watermark">Dijepret using Vivo V25E</span>
-            </div>
-            <div class="card-body">
-              <p class="article-meta">School · 13 Juni 2023</p>
-              <h3 class="card-title">The Basket Ball Backyard Through the Iron Net</h3>
-              <p class="card-text">Pagar besi berbentuk jaring menutupi pandang lapangan basket. Derai langit biru menembus pagar. Visual yang indah tidak bisa dibatasi oleh jeratan semata.</p>
-            </div>
-            <div class="card-footer">Dino'sJepret · Catatan foto 1</div>
-          </article>
-        </div>
+
+        <?php
+        while($row = $hasil->fetch_assoc()){
+        ?>
 
         <div class="col">
           <article class="card article-card h-100">
             <div class="article-photo">
-              <img src="img/IMG_20230924_061703.jpg" class="photo" alt="Buah pinus dan daun kering disinari matahari pagi" loading="lazy">
+              <img src="img/<?= htmlspecialchars($row['gambar']); ?>"
+                  class="photo"
+                  alt="<?= htmlspecialchars($row['judul']); ?>"
+                  loading="lazy">
               <span class="article-watermark">Dijepret using Vivo V25E</span>
             </div>
             <div class="card-body">
-              <p class="article-meta">Alam · 24 September 2023</p>
-              <h3 class="card-title">A Pinecone's Morning Light</h3>
-              <p class="card-text">Sinar pagi jatuh di buah pinus, rumput, dan daun kering. Makhluk kecil yang malang. Detail sekecil ini tidak luput dari siraman mentari.</p>
+              <p class="article-meta">
+                  <?= htmlspecialchars($row['tanggal']); ?>
+              </p>
+              <h3 class="card-title">
+                  <?= htmlspecialchars($row['judul']); ?>
+              </h3>
+              <p class="card-text">
+                  <?= htmlspecialchars($row['isi']); ?>
+              </p>
             </div>
-            <div class="card-footer">Dino'sJepret · Catatan foto 2</div>
+            <div class="card-footer">
+                Oleh <?= htmlspecialchars($row['username']); ?>
+            </div>
           </article>
         </div>
 
-        <div class="col">
-          <article class="card article-card h-100">
-            <div class="article-photo">
-              <img src="img/IMG_20230924_173158.jpg" class="photo" alt="Mural warna-warni di lorong Kota Lama" loading="lazy">
-              <span class="article-watermark">Dijepret using Vivo V25E</span>
-            </div>
-            <div class="card-body">
-              <p class="article-meta">Arsitektur · 24 September 2023</p>
-              <h3 class="card-title">Graffiti's Over The Kota Lama's Street</h3>
-              <p class="card-text">Rangka kanopi pinggir jalan di Kota Lama membingkai mural warna-warni di sebuah lorong. Garis arsitektur bertemu warna kehidupan sehari-hari.</p>
-            </div>
-            <div class="card-footer">Dino'sJepret · Catatan foto 3</div>
-          </article>
-        </div>
-        <div class="col">
-          <article class="card article-card h-100">
-            <div class="article-photo">
-              <img src="img/IMG_20241110_204839.jpg" class="photo" alt="Akuarium biru dengan ikan dan terumbu karang" loading="lazy">
-              <span class="article-watermark">Dijepret using Vivo V25E</span>
-            </div>
-            <div class="card-body">
-              <p class="article-meta">Hewan · 10 November 2024</p>
-              <h3 class="card-title">A Blue World Underwater</h3>
-              <p class="card-text">Cahaya biru menerangi akuarium dan terumbu karang. Ikan-ikan kecil bergerak di antara warna laut yang terlihat tenang.</p>
-            </div>
-            <div class="card-footer">Dino'sJepret · Catatan foto 7</div>
-          </article>
-        </div>
-        <div class="col">
-          <article class="card article-card h-100">
-            <div class="article-photo">
-              <img src="img/IMG_20250131_111430_first.jpg" class="photo" alt="Kucing putih bercorak hitam duduk di pot tanaman" loading="lazy">
-              <span class="article-watermark">Dijepret using Vivo V25E</span>
-            </div>
-            <div class="card-body">
-              <p class="article-meta">Hewan · 31 Januari 2025</p>
-              <h3 class="card-title">Meongnya Dino</h3>
-              <p class="card-text">Si meong memilih duduk santai di dalam pot tanaman. Tingkahnya selalu punya tempat khusus di koleksi foto Dino.</p>
-            </div>
-            <div class="card-footer">Dino'sJepret · Catatan foto 8</div>
-          </article>
-        </div>
+        <?php
+        }
+        ?>
+
       </div>
     </div>
   </section>
