@@ -75,7 +75,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Login | My Daily Journal</title>
+    <title>Login | Dino'sJEPRET</title>
     <link rel="icon" href="img/logo.png" />
     <link
       rel="stylesheet"
@@ -98,7 +98,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     <div class="card-body">
                         <div class="text-center mb-3">
                             <i class="bi bi-person-circle h1 display-4"></i>
-                            <p>My Daily Journal</p>
+                            <p>Dino'sJEPRET</p>
                             <hr />
                         </div>
                         <form action="" method="post" id="loginForm">
