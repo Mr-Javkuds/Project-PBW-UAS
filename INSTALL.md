@@ -112,11 +112,13 @@ Lalu buka tabel `user` di phpMyAdmin dan tempel hasilnya ke kolom `password`. Ja
 
 ## 8. Uji saat AI dimatikan
 
-1. Ubah `AI_ENABLED` menjadi `false` di `config.local.php`.
+1. Simpan dulu API key di tempat aman, lalu kosongkan `GEMINI_API_KEY` di `config.local.php`.
 2. Klik **Analisis AI** pada sebuah artikel. Pesan gagal akan muncul dan halaman tetap bisa dipakai.
 3. Klik ikon pensil, isi tag dan mood, lalu simpan.
 4. Periksa tabel `ai_logs`: ada baris baru dengan status `gagal`.
-5. Kembalikan nilainya ke `true`.
+5. Isi kembali `GEMINI_API_KEY`.
+
+> `AI_ENABLED = false` seharusnya memberi hasil yang sama, tetapi saat ini belum berfungsi (skenario C3 di [QA_CHECKLIST.md](QA_CHECKLIST.md)).
 
 ## 9. Masalah umum
 

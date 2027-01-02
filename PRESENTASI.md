@@ -57,7 +57,9 @@ Pembagian waktu: Zamil 2 menit 30 detik, Yasin 2 menit 30 detik.
 
 **Jika waktu kurang:** lewati analisis foto. Jangan lewati demo mematikan AI, karena itu bagian dari penilaian.
 
-**Jika perubahan `AI_ENABLED` belum terasa:** tunggu beberapa detik, lalu coba lagi. Server bisa menyimpan cache file PHP.
+**Jika skenario C3 di QA_CHECKLIST.md masih Fail:** jangan pakai `AI_ENABLED`. Kosongkan `GEMINI_API_KEY` untuk mematikan AI, lalu isi lagi setelahnya. Hasil di layar sama: pesan gagal dan pengisian manual.
+
+**Jika perubahan konfigurasi belum terasa:** tunggu beberapa detik, lalu coba lagi. Server bisa menyimpan cache file PHP.
 
 ### Jika ada masalah
 

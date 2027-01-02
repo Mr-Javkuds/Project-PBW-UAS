@@ -245,7 +245,7 @@ Foto di atas 2 MB diperkecil dengan GD menjadi maksimal 1280 piksel, lalu dikiri
 
 | Keadaan | Yang terjadi |
 | --- | --- |
-| `AI_ENABLED` bernilai `false` | Request berhenti sebelum menghubungi Gemini |
+| `AI_ENABLED` bernilai `false` | Dirancang berhenti sebelum menghubungi Gemini, lihat [batasan yang diketahui](#batasan-yang-diketahui) |
 | API key kosong | Request berhenti dengan pesan "API key Gemini belum dikonfigurasi" |
 | API key salah (400/403) | Pesan error dari Gemini diteruskan dan dicatat |
 | Kuota habis (429) | Dicatat sebagai gagal, bisa dicoba lagi nanti |
@@ -278,6 +278,8 @@ Hasil AI disimpan di database, jadi membuka halaman publik tidak memakai kuota G
 ### Batasan yang diketahui
 
 Aplikasi ini berskala proof of concept. Form admin belum memakai token CSRF, dan percobaan login belum dibatasi.
+
+Saat ini nilai `AI_ENABLED = false` belum dipatuhi oleh `ai_helper.php` (skenario C3 di [QA_CHECKLIST.md](QA_CHECKLIST.md)). Sampai diperbaiki, matikan AI dengan mengosongkan `GEMINI_API_KEY`.
 
 ## 7. Kalender mood dan filter tag
 
