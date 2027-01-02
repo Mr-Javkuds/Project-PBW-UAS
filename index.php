@@ -1,6 +1,10 @@
 <?php
 //menyertakan code dari file koneksi
 include "connection.php";
+require_once "public_helper.php";
+
+$daftar_artikel = ambil_artikel_publik($conn);
+$daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetch_all(MYSQLI_ASSOC);
 ?>
 
 <!doctype html>
@@ -402,6 +406,7 @@ include "connection.php";
       border-color: #514744; color: #f0e5e0; 
     }
   </style>
+  <link rel="stylesheet" href="assets/css/ai-ui.css">
 </head>
 <body>
   <!-- nav begin -->
@@ -499,46 +504,17 @@ include "connection.php";
         Seluruh koleksi foto Dino yang lolos sensor (harap dipahami), lengkap dengan catatan berdasarkan isi fotonya.
       </p>
 
-      <?php
-      $sql = "SELECT * FROM article ORDER BY tanggal DESC";
-      $hasil = $conn->query($sql);
-      ?>
-
-      <div class="row row-cols-1 row-cols-md-3 g-4 justify-content-center text-start">
+      <div id="articleGrid" class="row row-cols-1 row-cols-md-3 g-4 justify-content-center text-start">
 
         <?php
-        while($row = $hasil->fetch_assoc()){
-        ?>
-
-        <div class="col">
-          <article class="card article-card h-100">
-            <div class="article-photo">
-              <img src="img/<?= htmlspecialchars($row['gambar']); ?>"
-                  class="photo"
-                  alt="<?= htmlspecialchars($row['judul']); ?>"
-                  loading="lazy">
-              <span class="article-watermark">Dijepret using Vivo V25E</span>
-            </div>
-            <div class="card-body">
-              <p class="article-meta">
-                  <?= htmlspecialchars($row['tanggal']); ?>
-              </p>
-              <h3 class="card-title">
-                  <?= htmlspecialchars($row['judul']); ?>
-              </h3>
-              <p class="card-text">
-                  <?= htmlspecialchars($row['isi']); ?>
-              </p>
-            </div>
-            <div class="card-footer">
-                Oleh <?= htmlspecialchars($row['username']); ?>
-            </div>
-          </article>
-        </div>
-
-        <?php
+        foreach ($daftar_artikel as $artikel) {
+            tampilkan_kartu_artikel($artikel);
         }
         ?>
+
+        <?php if (!$daftar_artikel): ?>
+        <div class="col-12 w-100"><p class="article-empty mb-0">Belum ada artikel. Cerita berikutnya segera menyusul.</p></div>
+        <?php endif; ?>
 
       </div>
     </div>
@@ -553,90 +529,41 @@ include "connection.php";
       <p class="gallery-intro mb-5">
         Semua foto ditampilkan dalam slideshow berjalan. Silakan dinikmati.
       </p>
+      <?php if (!$daftar_foto): ?>
+      <p class="article-empty mb-0">Belum ada foto di gallery. Silakan kembali lagi nanti.</p>
+      <?php else: ?>
       <div id="photoGallery" class="carousel slide gallery-frame" data-bs-ride="carousel" data-bs-interval="5000">
+        <?php if (count($daftar_foto) > 1): ?>
         <div class="carousel-indicators">
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Foto 1"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="1" aria-label="Foto 2"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="2" aria-label="Foto 3"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="3" aria-label="Foto 4"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="4" aria-label="Foto 5"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="5" aria-label="Foto 6"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="6" aria-label="Foto 7"></button>
-          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="7" aria-label="Foto 8"></button>
+          <?php foreach ($daftar_foto as $i => $foto): ?>
+          <button type="button" data-bs-target="#photoGallery" data-bs-slide-to="<?= $i ?>"<?= $i === 0 ? ' class="active" aria-current="true"' : '' ?> aria-label="Foto <?= $i + 1 ?>"></button>
+          <?php endforeach; ?>
         </div>
+        <?php endif; ?>
         <div class="carousel-inner h-100">
-          <div class="carousel-item gallery-item active" style="--slide-image: url('img/IMG_20230613_082317.jpg')">
-            <img src="img/IMG_20230613_082317.jpg" class="gallery-image" alt="Pemandangan lapangan basket dari balik pagar besi">
+          <?php foreach ($daftar_foto as $i => $foto): ?>
+          <?php $src = 'img/' . rawurlencode(basename($foto['gambar'])); ?>
+          <div class="carousel-item gallery-item<?= $i === 0 ? ' active' : '' ?>" style="--slide-image: url('<?= e($src) ?>')">
+            <img src="<?= e($src) ?>" class="gallery-image" alt="<?= e($foto['alt_text'] !== '' ? $foto['alt_text'] : $foto['judul']) ?>" loading="lazy">
             <div class="gallery-caption">
-              <p class="gallery-meta">School · 13 Juni 2023</p>
-              <h3 class="gallery-title">The Basket Ball Backyard Through the Iron Net</h3>
+              <p class="gallery-meta"><?= e($foto['kategori']) ?> · <?= e(tanggal_indonesia($foto['tanggal'])) ?></p>
+              <h3 class="gallery-title"><?= e($foto['judul']) ?></h3>
               <span class="photo-watermark">Dijepret using Vivo V25E</span>
             </div>
           </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20230924_061703.jpg')">
-            <img src="img/IMG_20230924_061703.jpg" class="gallery-image" alt="Buah pinus dan daun kering disinari matahari pagi">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Alam · 24 September 2023</p>
-              <h3 class="gallery-title">A Pinecone's Morning Light</h3>
-              <span class="photo-watermark">Dijepret using Vivo V25E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20230924_173158.jpg')">
-            <img src="img/IMG_20230924_173158.jpg" class="gallery-image" alt="Mural warna-warni di lorong Kota Lama">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Arsitektur · 24 September 2023</p>
-              <h3 class="gallery-title">Graffiti's Over The Kota Lama's Street</h3>
-              <span class="photo-watermark">Dijepret using Vivo V25E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20240712_173626.jpg')">
-            <img src="img/IMG_20240712_173626.jpg" class="gallery-image" alt="Awan putih dan garis laut di pantai Kuta">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Laut · 12 Juli 2024</p>
-              <h3 class="gallery-title">Kuta's Sky, Crowded</h3>
-              <span class="photo-watermark">Dijepret using Vivo V25E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20240713_103207.jpg')">
-            <img src="img/IMG_20240713_103207.jpg" class="gallery-image" alt="Bangunan pura dengan ornamen berwarna emas">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Arsitektur · 13 Juli 2024</p>
-              <h3 class="gallery-title">Story of The Pura</h3>
-              <span class="photo-watermark">Dijepret using Vivo V25E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20240713_172235.jpg')">
-            <img src="img/IMG_20240713_172235.jpg" class="gallery-image" alt="Patung di tengah taman hijau dan kolam">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Taman · 13 Juli 2024</p>
-              <h3 class="gallery-title">A Quiet Garden Corner</h3>
-              <span class="photo-watermark">Dijepret using Vivo V₂₅E</span>
-            </div>
-          </div>
-
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20241110_204839.jpg')">
-            <img src="img/IMG_20241110_204839.jpg" class="gallery-image" alt="Akuarium biru dengan ikan dan terumbu karang">
-            <div class="gallery-caption">
-              <p class="gallery-meta">Hewan · 10 November 2024</p>
-              <h3 class="gallery-title">A Blue World Underwater</h3>
-              <span class="photo-watermark">Dijepret using Vivo V₂₅E</span>
-            </div>
-          </div>
-          <div class="carousel-item gallery-item" style="--slide-image: url('img/IMG_20250131_111430_first.jpg')"><img src="img/IMG_20250131_111430_first.jpg" class="gallery-image" alt="Kucing putih bercorak hitam duduk di pot tanaman"><div class="gallery-caption"><p class="gallery-meta">Hewan · 31 Januari 2025</p><h3 class="gallery-title">Meongnya Dino</h3><span class="photo-watermark">Dijepret using Vivo V25E</span></div></div>
+          <?php endforeach; ?>
         </div>
 
+        <?php if (count($daftar_foto) > 1): ?>
         <button class="carousel-control-prev" type="button" data-bs-target="#photoGallery" data-bs-slide="prev" aria-label="Foto sebelumnya">
           <span class="carousel-control-prev-icon" aria-hidden="true"></span>
           <span class="visually-hidden">Previous</span></button>
         <button class="carousel-control-next" type="button" data-bs-target="#photoGallery" data-bs-slide="next" aria-label="Foto berikutnya">
           <span class="carousel-control-next-icon" aria-hidden="true"></span>
           <span class="visually-hidden">Next</span></button>
+        <?php endif; ?>
       </div>
+      <?php endif; ?>
     </div>
   </section>
   <!-- gallery end -->
