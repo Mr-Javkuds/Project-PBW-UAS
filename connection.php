@@ -15,18 +15,55 @@ $db         = defined('DB_NAME') ? DB_NAME : (getenv('DB_NAME') !== false ? gete
 
 if ($servername === '' || $username === '' || $db === '') {
     http_response_code(500);
-    die("Konfigurasi database tidak ditemukan. Salin config.example.php menjadi config.local.php atau atur environment variable DB_HOST, DB_USER, DB_PASS, dan DB_NAME.");
+    error_log('[Dino\'sJEPRET] Database configuration is incomplete.');
+    die('Layanan database sedang tidak tersedia. Silakan coba lagi nanti.');
 }
 
-// Buat koneksi MySQLi
+$logDbFailure = static function (string $stage, int $code, string $detail = '') use ($password): void {
+    // Error database tidak semestinya memuat password, tetapi redaksi memastikan
+    // nilai konfigurasi itu tidak ikut masuk ke log jika server menggemakannya.
+    if ($password !== '') {
+        $detail = str_replace((string) $password, '[REDACTED]', $detail);
+    }
+
+    error_log(sprintf(
+        '[Dino\'sJEPRET] Database %s failed (code %d): %s',
+        $stage,
+        $code,
+        $detail !== '' ? $detail : 'no additional details'
+    ));
+};
+
+// Pertahankan perilaku MySQLi yang digunakan aplikasi sebelumnya.
 mysqli_report(MYSQLI_REPORT_OFF);
-$conn = new mysqli($servername, $username, $password, $db);
 
-// Cek koneksi
-if ($conn->connect_error) {
+try {
+    $conn = @new mysqli($servername, $username, $password, $db);
+} catch (Throwable $error) {
+    $logDbFailure('connection', (int) $error->getCode(), $error->getMessage());
     http_response_code(500);
-    die("Connection failed: " . htmlspecialchars($conn->connect_error, ENT_QUOTES, 'UTF-8'));
+    die('Layanan database sedang tidak tersedia. Silakan coba lagi nanti.');
 }
 
-// Pastikan charset utf8mb4 untuk dukungan teks dan emoji
-$conn->set_charset("utf8mb4");
+if ($conn->connect_errno !== 0) {
+    $logDbFailure('connection', (int) $conn->connect_errno, (string) $conn->connect_error);
+    http_response_code(500);
+    die('Layanan database sedang tidak tersedia. Silakan coba lagi nanti.');
+}
+
+// Aplikasi membutuhkan utf8mb4; jangan lanjut jika charset gagal diterapkan.
+try {
+    $charsetSet = $conn->set_charset('utf8mb4');
+} catch (Throwable $error) {
+    $logDbFailure('charset setup', (int) $error->getCode(), $error->getMessage());
+    $conn->close();
+    http_response_code(500);
+    die('Layanan database sedang tidak tersedia. Silakan coba lagi nanti.');
+}
+
+if (!$charsetSet) {
+    $logDbFailure('charset setup', (int) $conn->errno, (string) $conn->error);
+    $conn->close();
+    http_response_code(500);
+    die('Layanan database sedang tidak tersedia. Silakan coba lagi nanti.');
+}

@@ -2,10 +2,6 @@
 
 function upload_foto(array $File): array {
 
-    $uploadOk = 1;
-    $hasil = array();
-    $message = '';
-
     // Pastikan tidak ada error upload dari PHP
     if (!isset($File['error']) || $File['error'] !== UPLOAD_ERR_OK) {
         return array(
@@ -19,57 +15,152 @@ function upload_foto(array $File): array {
     $TmpLocation = (string) ($File['tmp_name'] ?? '');
     $FileSize = (int) ($File['size'] ?? 0);
 
+    if ($TmpLocation === '' || !is_uploaded_file($TmpLocation)) {
+        return array(
+            'status' => false,
+            'message' => 'Sorry, the uploaded file is unavailable.'
+        );
+    }
+
     // Mengambil ekstensi file
     $FileExt = strtolower(pathinfo($FileName, PATHINFO_EXTENSION));
 
-    // Format file yang diperbolehkan
-    $Allowed = array('jpg', 'png', 'gif', 'jpeg');
+    // Ekstensi dan MIME aktual yang diperbolehkan.
+    $AllowedMime = array(
+        'jpg'  => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'png'  => 'image/png',
+        'gif'  => 'image/gif',
+    );
 
     // Check ukuran file (maks 2MB)
     if ($FileSize <= 0 || $FileSize > 2000000) {
-        $message .= "Sorry, your file is too large, max 2MB. ";
-        $uploadOk = 0;
+        return array(
+            'status' => false,
+            'message' => 'Sorry, your file is too large, max 2MB.'
+        );
     }
 
-    // Check format file
-    if (!in_array($FileExt, $Allowed, true)) {
-        $message .= "Sorry, only JPG, JPEG, PNG & GIF files are allowed. ";
-        $uploadOk = 0;
+    if (!array_key_exists($FileExt, $AllowedMime)) {
+        return array(
+            'status' => false,
+            'message' => 'Sorry, only JPG, JPEG, PNG & GIF files are allowed.'
+        );
     }
 
-    // Validasi bahwa file benar-benar gambar (mencegah file palsu)
-    if ($uploadOk === 1 && ($TmpLocation === '' || @getimagesize($TmpLocation) === false)) {
-        $message .= "Sorry, the uploaded file is not a valid image. ";
-        $uploadOk = 0;
+    // Pertahankan pemeriksaan struktur gambar sebelum memeriksa MIME.
+    $imageInfo = $TmpLocation !== '' ? @getimagesize($TmpLocation) : false;
+    if ($imageInfo === false) {
+        return array(
+            'status' => false,
+            'message' => 'Sorry, the uploaded file is not a valid image.'
+        );
     }
 
-    // Check status upload
-    if ($uploadOk === 0) {
-        $message .= "Sorry, your file was not uploaded. ";
-        $hasil['status'] = false;
-    } else {
-        $imgDir = __DIR__ . '/img';
-        if (!is_dir($imgDir)) {
-            mkdir($imgDir, 0755, true);
+    $finfo = function_exists('finfo_open') ? @finfo_open(FILEINFO_MIME_TYPE) : false;
+    if ($finfo === false) {
+        error_log('[Dino\'sJEPRET] Upload failed: fileinfo MIME detector is unavailable.');
+        return array(
+            'status' => false,
+            'message' => 'Sorry, the uploaded file could not be validated.'
+        );
+    }
+
+    $MimeType = @finfo_file($finfo, $TmpLocation);
+    finfo_close($finfo);
+
+    if ($MimeType !== $AllowedMime[$FileExt] || ($imageInfo['mime'] ?? '') !== $AllowedMime[$FileExt]) {
+        return array(
+            'status' => false,
+            'message' => 'Sorry, the file content does not match its extension.'
+        );
+    }
+
+    $imgDir = __DIR__ . '/img';
+    if (!is_dir($imgDir) && !@mkdir($imgDir, 0755, true) && !is_dir($imgDir)) {
+        error_log('[Dino\'sJEPRET] Upload failed: image directory could not be created.');
+        return array(
+            'status' => false,
+            'message' => 'Sorry, the upload directory is unavailable.'
+        );
+    }
+
+    if (!is_dir($imgDir) || !is_writable($imgDir)) {
+        error_log('[Dino\'sJEPRET] Upload failed: image directory is unavailable or not writable.');
+        return array(
+            'status' => false,
+            'message' => 'Sorry, the upload directory is unavailable.'
+        );
+    }
+
+    $source = @fopen($TmpLocation, 'rb');
+    if ($source === false) {
+        error_log('[Dino\'sJEPRET] Upload failed: uploaded file could not be opened for reading.');
+        return array(
+            'status' => false,
+            'message' => 'Sorry, the uploaded file could not be read.'
+        );
+    }
+
+    // Buat nama acak kuat dan buka tujuan secara eksklusif.
+    // Mode "x" membuat file baru secara atomik dan gagal jika path sudah ada.
+    $UploadDestination = '';
+    $NewName = '';
+    $destination = false;
+
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        try {
+            $NewName = date('YmdHis') . '_' . bin2hex(random_bytes(16)) . '.' . $FileExt;
+        } catch (Throwable $error) {
+            fclose($source);
+            error_log('[Dino\'sJEPRET] Upload failed: secure filename generation failed.');
+            return array(
+                'status' => false,
+                'message' => 'Sorry, a safe filename could not be generated.'
+            );
         }
 
-        // Membuat nama file baru yang unik agar tidak saling menimpa
-        $NewName = date("YmdHis") . '_' . bin2hex(random_bytes(3)) . '.' . $FileExt;
         $UploadDestination = $imgDir . '/' . $NewName;
-
-        // Memindahkan file ke folder img
-        if (move_uploaded_file($TmpLocation, $UploadDestination)) {
-            $message .= $NewName;
-            $hasil['status'] = true;
-        } else {
-            $message .= "Sorry, there was an error uploading your file. ";
-            $hasil['status'] = false;
+        $destination = @fopen($UploadDestination, 'xb');
+        if ($destination !== false) {
+            break;
         }
     }
 
-    $hasil['message'] = $message;
+    if ($destination === false) {
+        fclose($source);
+        error_log('[Dino\'sJEPRET] Upload failed: could not exclusively create a unique destination file.');
+        return array(
+            'status' => false,
+            'message' => 'Sorry, the upload destination is unavailable.'
+        );
+    }
 
-    return $hasil;
+    // Tulis ke handle eksklusif yang masih terbuka; tidak ada pemindahan yang
+    // dapat mengganti file tujuan di antara pemeriksaan nama dan penulisan.
+    $expectedSize = @filesize($TmpLocation);
+    $bytesCopied = @stream_copy_to_stream($source, $destination);
+    $flushSucceeded = @fflush($destination);
+    $sourceCloseSucceeded = fclose($source);
+    $destinationCloseSucceeded = fclose($destination);
+
+    if ($expectedSize === false
+        || $bytesCopied !== $expectedSize
+        || !$flushSucceeded
+        || !$sourceCloseSucceeded
+        || !$destinationCloseSucceeded) {
+        @unlink($UploadDestination);
+        error_log('[Dino\'sJEPRET] Upload failed: writing uploaded bytes to the reserved destination did not complete.');
+        return array(
+            'status' => false,
+            'message' => 'Sorry, there was an error uploading your file.'
+        );
+    }
+
+    return array(
+        'status' => true,
+        'message' => $NewName
+    );
 }
 
 /**
