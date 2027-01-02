@@ -14,6 +14,8 @@ const NAMA_BULAN = [
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ];
 
+const PESAN_ARTIKEL_KOSONG = 'Belum ada artikel. Cerita berikutnya segera menyusul.';
+
 const IKON_MOOD = [
     'positif' => 'bi-emoji-smile',
     'netral'  => 'bi-emoji-neutral',
@@ -65,6 +67,25 @@ function ambil_artikel_publik(mysqli $conn, string $tag = ''): array {
     return $daftar;
 }
 
+// mengambil nama tag yang dipakai minimal satu artikel
+function ambil_tag_terpakai(mysqli $conn): array {
+    $hasil = $conn->query("SELECT DISTINCT tags.nama
+                           FROM tags
+                           JOIN article_tags ON article_tags.tag_id = tags.id
+                           ORDER BY tags.nama");
+    return array_column($hasil->fetch_all(MYSQLI_ASSOC), 'nama');
+}
+
+// menampilkan semua kartu, atau pesan jika tidak ada artikel
+function tampilkan_daftar_artikel(array $daftar, string $pesan_kosong): void {
+    foreach ($daftar as $artikel) {
+        tampilkan_kartu_artikel($artikel);
+    }
+    if (!$daftar) {
+        echo '<div class="col-12 w-100"><p class="article-empty mb-0">' . e($pesan_kosong) . '</p></div>';
+    }
+}
+
 // menampilkan satu kartu artikel
 function tampilkan_kartu_artikel(array $artikel): void {
     $gambar = basename((string) $artikel['gambar']);
@@ -109,7 +130,7 @@ function tampilkan_kartu_artikel(array $artikel): void {
               <?php if ($artikel['tags']): ?>
               <div class="article-tags">
                 <?php foreach ($artikel['tags'] as $tag): ?>
-                <span class="tag-chip">#<?= e($tag) ?></span>
+                <button type="button" class="tag-chip" data-tag="<?= e($tag) ?>">#<?= e($tag) ?></button>
                 <?php endforeach; ?>
               </div>
               <?php endif; ?>

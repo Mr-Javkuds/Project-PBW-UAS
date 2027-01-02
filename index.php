@@ -4,6 +4,7 @@ include "connection.php";
 require_once "public_helper.php";
 
 $daftar_artikel = ambil_artikel_publik($conn);
+$daftar_tag = ambil_tag_terpakai($conn);
 $daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetch_all(MYSQLI_ASSOC);
 ?>
 
@@ -504,17 +505,19 @@ $daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetc
         Seluruh koleksi foto Dino yang lolos sensor (harap dipahami), lengkap dengan catatan berdasarkan isi fotonya.
       </p>
 
+      <?php if ($daftar_tag): ?>
+      <div id="tagFilter" class="tag-filter-bar" role="group" aria-label="Filter artikel berdasarkan tag">
+        <button type="button" class="tag-pill active" data-tag="" aria-pressed="true">Semua</button>
+        <?php foreach ($daftar_tag as $tag): ?>
+        <button type="button" class="tag-pill" data-tag="<?= e($tag) ?>" aria-pressed="false"><?= e($tag) ?></button>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+      <p id="filterStatus" class="visually-hidden" role="status"></p>
+
       <div id="articleGrid" class="row row-cols-1 row-cols-md-3 g-4 justify-content-center text-start">
 
-        <?php
-        foreach ($daftar_artikel as $artikel) {
-            tampilkan_kartu_artikel($artikel);
-        }
-        ?>
-
-        <?php if (!$daftar_artikel): ?>
-        <div class="col-12 w-100"><p class="article-empty mb-0">Belum ada artikel. Cerita berikutnya segera menyusul.</p></div>
-        <?php endif; ?>
+        <?php tampilkan_daftar_artikel($daftar_artikel, PESAN_ARTIKEL_KOSONG); ?>
 
       </div>
     </div>
@@ -785,6 +788,59 @@ $daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetc
     function ubahTema(tema) {
       document.body.classList.toggle("dark-theme", tema === "dark");
     }
+  </script>
+  <script>
+    // Filter artikel berdasarkan tag tanpa memuat ulang halaman
+    const articleSection = document.getElementById("article");
+    const articleGrid = document.getElementById("articleGrid");
+    const filterStatus = document.getElementById("filterStatus");
+    let permintaanFilter = null;
+
+    async function filterArtikel(tag) {
+      // batalkan permintaan sebelumnya agar hasil lama tidak menimpa pilihan terbaru
+      if (permintaanFilter) {
+        permintaanFilter.abort();
+      }
+      const permintaan = new AbortController();
+      permintaanFilter = permintaan;
+      articleGrid.setAttribute("aria-busy", "true");
+
+      try {
+        const respons = await fetch("article_filter.php?tag=" + encodeURIComponent(tag), { signal: permintaan.signal });
+        if (!respons.ok) {
+          throw new Error("HTTP " + respons.status);
+        }
+        articleGrid.innerHTML = await respons.text();
+
+        document.querySelectorAll("#tagFilter .tag-pill").forEach(function (pill) {
+          const aktif = pill.dataset.tag === tag;
+          pill.classList.toggle("active", aktif);
+          pill.setAttribute("aria-pressed", aktif);
+        });
+        const jumlah = articleGrid.querySelectorAll(".article-card").length;
+        filterStatus.textContent = jumlah + " artikel ditampilkan" + (tag ? " untuk tag " + tag : "");
+        filterStatus.className = "visually-hidden";
+      } catch (error) {
+        if (error.name === "AbortError") {
+          return;
+        }
+        filterStatus.textContent = "Artikel gagal difilter. Periksa koneksi lalu coba lagi.";
+        filterStatus.className = "article-empty";
+      }
+      articleGrid.removeAttribute("aria-busy");
+    }
+
+    articleSection.addEventListener("click", async function (event) {
+      const tombol = event.target.closest(".tag-pill, .tag-chip");
+      if (!tombol) {
+        return;
+      }
+      const dariKartu = tombol.classList.contains("tag-chip");
+      await filterArtikel(tombol.dataset.tag);
+      if (dariKartu) {
+        document.getElementById("tagFilter").scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
   </script>
 </body>
 </html>
