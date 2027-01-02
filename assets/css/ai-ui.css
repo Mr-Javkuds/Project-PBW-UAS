@@ -141,10 +141,10 @@ button.tag-chip:hover {
   border-radius: 2rem;
   font-size: .8rem;
   font-weight: 600;
-  text-transform: capitalize;
 }
 
 .suasana-badge {
+  text-transform: capitalize;
   border: 1px solid var(--ai-line);
   color: var(--ai-muted);
 }
@@ -345,6 +345,7 @@ body.dark-theme .mood-toolbar .form-select {
   background-color: var(--ai-surface);
   color: var(--ai-ink);
   color-scheme: dark;
+  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23f0e5e0' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
 }
 
 /* ---------- 8. Layar kecil ---------- */

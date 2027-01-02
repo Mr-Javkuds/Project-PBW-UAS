@@ -5,6 +5,14 @@ require_once "public_helper.php";
 
 $daftar_artikel = ambil_artikel_publik($conn);
 $daftar_tag = ambil_tag_terpakai($conn);
+
+// bulan untuk kalender mood: pilihan pengunjung, atau bulan terbaru yang punya artikel
+$bulan_tersedia = ambil_bulan_tersedia($conn);
+$bulan_dipilih = $_GET['bulan'] ?? '';
+if (!in_array($bulan_dipilih, $bulan_tersedia, true)) {
+    $bulan_dipilih = $bulan_tersedia[0] ?? '';
+}
+
 $daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetch_all(MYSQLI_ASSOC);
 ?>
 
@@ -421,12 +429,15 @@ $daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetc
         <span class="navbar-toggler-icon"></span>
       </button>
       <div class="collapse navbar-collapse" id="mainNav">
-        <ul class="navbar-nav ms-auto gap-lg-4">
+        <ul class="navbar-nav ms-auto gap-lg-1 gap-xl-3">
           <li class="nav-item">
             <a class="nav-link" href="#hero">Home</a>
           </li>
           <li class="nav-item">
             <a class="nav-link" href="#article">Article</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#mood-calendar">Mood</a>
           </li>
           <li class="nav-item">
             <a class="nav-link" href="#gallery">Gallery</a>
@@ -441,12 +452,12 @@ $daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetc
             <a class="nav-link" href="login.php" target="_blank">Login</a>
           </li>
           <li class="nav-item">
-            <button type="button" class="btn btn-dark btn-sm" onclick="ubahTema('dark')">
+            <button type="button" class="btn btn-dark btn-sm text-nowrap" onclick="ubahTema('dark')">
               <i class="bi bi-moon-fill me-1" aria-hidden="true"></i>Dark
             </button>
           </li>
           <li class="nav-item">
-            <button type="button" class="btn btn-warning btn-sm" onclick="ubahTema('light')">
+            <button type="button" class="btn btn-warning btn-sm text-nowrap" onclick="ubahTema('light')">
               <i class="bi bi-sun-fill me-1" aria-hidden="true"></i>Light
             </button>
           </li>
@@ -523,6 +534,53 @@ $daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetc
     </div>
   </section>
   <!-- article end -->
+
+  <!-- mood calendar begin -->
+  <section id="mood-calendar" class="mood-section text-center p-5">
+    <div class="container-fluid mood-inner">
+      <p class="mood-kicker mb-3">SUASANA HATI DINO</p>
+      <h2 class="mood-heading fw-bold pb-3 mb-2">Kalender Mood</h2>
+      <p class="mood-intro mx-auto mb-5">
+        Mood dari setiap catatan Dino dalam satu bulan. Pilih tanggal berwarna untuk melihat ceritanya.
+      </p>
+
+      <?php if ($bulan_dipilih === ''): ?>
+      <p class="article-empty mb-0">Kalender akan terisi setelah ada artikel pertama.</p>
+      <?php else: ?>
+      <div class="mood-toolbar">
+        <form method="get" action="index.php#mood-calendar" class="d-flex align-items-center gap-2">
+          <label for="pilihBulan" class="fw-semibold">Bulan</label>
+          <select id="pilihBulan" name="bulan" class="form-select">
+            <?php foreach ($bulan_tersedia as $bulan): ?>
+            <option value="<?= e($bulan) ?>"<?= $bulan === $bulan_dipilih ? ' selected' : '' ?>><?= e(bulan_indonesia($bulan)) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <noscript><button type="submit" class="btn btn-dark btn-sm">Tampilkan</button></noscript>
+        </form>
+        <ul class="mood-legend" aria-label="Keterangan warna mood">
+          <?php foreach (LABEL_MOOD as $mood => $label): ?>
+          <li class="mood-badge mood-<?= $mood ?>"><i class="bi <?= IKON_MOOD[$mood] ?>" aria-hidden="true"></i><?= $label ?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+
+      <div id="moodPanel">
+        <?php tampilkan_kalender_mood($bulan_dipilih, ambil_mood_bulanan($conn, $bulan_dipilih)); ?>
+
+        <?php $refleksi = ambil_refleksi($conn, $bulan_dipilih); ?>
+        <div class="reflection-card">
+          <h3>Refleksi <?= e(bulan_indonesia($bulan_dipilih)) ?></h3>
+          <?php if ($refleksi !== ''): ?>
+          <p><?= nl2br(e($refleksi)) ?></p>
+          <?php else: ?>
+          <p class="reflection-empty">Belum ada refleksi AI untuk bulan ini.</p>
+          <?php endif; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+    </div>
+  </section>
+  <!-- mood calendar end -->
 
   <!-- gallery begin -->
   <section id="gallery" class="gallery-section text-center p-5">
@@ -841,6 +899,43 @@ $daftar_foto = $conn->query("SELECT * FROM gallery ORDER BY tanggal DESC")->fetc
         document.getElementById("tagFilter").scrollIntoView({ behavior: "smooth", block: "center" });
       }
     });
+  </script>
+  <script>
+    // Kalender mood: buka detail tanggal dan ganti bulan tanpa memuat ulang halaman
+    const moodPanel = document.getElementById("moodPanel");
+    const pilihBulan = document.getElementById("pilihBulan");
+
+    if (moodPanel && pilihBulan) {
+      moodPanel.addEventListener("click", function (event) {
+        const sel = event.target.closest("button.mood-day-cell");
+        if (!sel) {
+          return;
+        }
+        const buka = sel.getAttribute("aria-expanded") !== "true";
+        moodPanel.querySelectorAll("button.mood-day-cell").forEach(function (lain) {
+          const aktif = lain === sel && buka;
+          lain.setAttribute("aria-expanded", aktif);
+          document.getElementById(lain.getAttribute("aria-controls")).hidden = !aktif;
+        });
+      });
+
+      pilihBulan.addEventListener("change", async function () {
+        const bulan = pilihBulan.value;
+        try {
+          const respons = await fetch("index.php?bulan=" + encodeURIComponent(bulan));
+          if (!respons.ok) {
+            throw new Error("HTTP " + respons.status);
+          }
+          const halaman = new DOMParser().parseFromString(await respons.text(), "text/html");
+          // abaikan jawaban lama jika pengunjung sudah memilih bulan lain
+          if (pilihBulan.value === bulan) {
+            moodPanel.innerHTML = halaman.getElementById("moodPanel").innerHTML;
+          }
+        } catch (error) {
+          pilihBulan.form.submit();
+        }
+      });
+    }
   </script>
 </body>
 </html>
