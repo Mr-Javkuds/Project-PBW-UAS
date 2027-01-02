@@ -93,3 +93,4 @@ API key boleh dikosongkan. Aplikasi tetap berjalan, hanya analisis AI yang tidak
 - [DOCS.md](DOCS.md): arsitektur, database, alur AI, dan keamanan
 - [USER_GUIDE.md](USER_GUIDE.md): panduan pengguna bergambar
 - [QA_CHECKLIST.md](QA_CHECKLIST.md): skenario dan hasil pengujian
+- [PRESENTASI.md](PRESENTASI.md): checklist deploy dan alur demo
