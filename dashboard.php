@@ -1,4 +1,15 @@
 <?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (!isset($_SESSION['username'])) {
+    header("location:login.php");
+    exit;
+}
+if (!isset($conn)) {
+    require_once "connection.php";
+}
+
 // Hitung jumlah artikel
 $jumlah_article = 0;
 $resArticle = $conn->query("SELECT COUNT(*) AS total FROM article");
@@ -28,6 +39,13 @@ if ($resAiStatus) {
             $ai_counts[$st] = (int) $rowS['total'];
         }
     }
+}
+
+// Bulan awal untuk refleksi: bulan terbaru yang punya artikel
+$bulan_refleksi = date('Y-m');
+$resBulan = $conn->query("SELECT DATE_FORMAT(MAX(tanggal), '%Y-%m') AS bulan FROM article");
+if ($resBulan && ($rowB = $resBulan->fetch_assoc()) && $rowB['bulan'] !== null) {
+    $bulan_refleksi = (string) $rowB['bulan'];
 }
 ?>
 
@@ -107,3 +125,78 @@ if ($resAiStatus) {
     </div>
 
 </div>
+
+<!-- Card Refleksi Bulanan AI -->
+<div class="card border border-danger shadow mt-4">
+    <div class="card-body p-4">
+        <h5 class="card-title">
+            <i class="bi bi-journal-text"></i> Refleksi Bulanan AI
+        </h5>
+        <p class="text-muted mb-3">
+            AI merangkum semua jurnal pada bulan terpilih menjadi satu paragraf, lalu menampilkannya di halaman publik.
+        </p>
+
+        <form id="formRefleksi" class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label for="bulanRefleksi" class="form-label">Bulan</label>
+                <input
+                    type="month"
+                    class="form-control"
+                    id="bulanRefleksi"
+                    name="bulan"
+                    value="<?= htmlspecialchars($bulan_refleksi, ENT_QUOTES, 'UTF-8') ?>"
+                    placeholder="YYYY-MM"
+                    pattern="\d{4}-\d{2}"
+                    required
+                >
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-danger" id="btnRefleksi">
+                    <i class="bi bi-stars"></i> Generate Refleksi AI
+                </button>
+            </div>
+        </form>
+
+        <div id="hasilRefleksi" class="mt-3" aria-live="polite"></div>
+    </div>
+</div>
+
+<script>
+    $("#formRefleksi").on("submit", function(event) {
+        event.preventDefault();
+
+        const tombol = $("#btnRefleksi");
+        const isiTombol = tombol.html();
+        const hasil = $("#hasilRefleksi").empty();
+
+        function tampilkanHasil(jenis, pesan) {
+            $("<div>", { class: "alert mb-0 alert-" + jenis }).text(pesan).appendTo(hasil);
+        }
+
+        tombol.prop("disabled", true).html(
+            '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Membuat refleksi...'
+        );
+
+        $.ajax({
+            url: "ai_reflection.php",
+            type: "POST",
+            dataType: "json",
+            timeout: 45000,
+            data: {
+                bulan: $("#bulanRefleksi").val()
+            }
+        }).done(function(res) {
+            if (res.ok) {
+                tampilkanHasil("success", res.refleksi);
+            } else {
+                tampilkanHasil("warning", res.message || "Refleksi gagal dibuat.");
+            }
+        }).fail(function(xhr) {
+            tampilkanHasil("warning", xhr.responseJSON && xhr.responseJSON.message
+                ? xhr.responseJSON.message
+                : "Refleksi gagal dibuat karena server tidak memberi jawaban yang benar. Coba lagi nanti.");
+        }).always(function() {
+            tombol.prop("disabled", false).html(isiTombol);
+        });
+    });
+</script>

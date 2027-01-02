@@ -55,26 +55,50 @@ if (isset($_POST['simpan'])) {
     if (isset($_POST['id']) && $_POST['id'] !== '') {
         // UPDATE
         $id = (int) $_POST['id'];
-        $gambar_lama = basename((string) ($_POST['gambar_lama'] ?? ''));
 
-        if ($nama_gambar === '') {
-            $gambar = $gambar_lama;
-        } elseif ($gambar_lama !== '') {
-            $oldPath = __DIR__ . '/img/' . $gambar_lama;
-            if (is_file($oldPath)) {
-                unlink($oldPath);
-            }
+        $stmt = $conn->prepare("SELECT kategori, alt_text, gambar, ai_status FROM gallery WHERE id = ?");
+        $stmt->bind_param("i", $id);
+        $stmt->execute();
+        $lama = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$lama) {
+            hapus_foto_tak_terpakai($conn, $gambar);
+            echo "<script>
+                alert('Data gallery tidak ditemukan');
+                document.location='admin.php?page=gallery';
+            </script>";
+            exit;
         }
 
-        // Pertahankan ai_status 'manual' jika alt_text diubah/diisi manual
+        // Jika tidak ganti gambar, pakai gambar yang tersimpan
+        if ($gambar === '') {
+            $gambar = $lama['gambar'];
+        }
+
+        // Form edit selalu mengirim isian lama, jadi status hasil AI hanya
+        // berubah menjadi 'manual' jika kategori, alt text, atau gambar diubah
+        $berubah = $kategori !== $lama['kategori']
+            || $alt_text !== $lama['alt_text']
+            || $gambar !== $lama['gambar'];
+
+        if (!$berubah && ($alt_text === '' || $lama['ai_status'] === 'sukses')) {
+            $ai_status = $lama['ai_status'];
+        }
+
+        // Tanggal foto tidak ikut diubah saat data diedit
         $stmt = $conn->prepare(
             "UPDATE gallery
-             SET judul = ?, kategori = ?, alt_text = ?, gambar = ?, tanggal = ?, username = ?, ai_status = ?
+             SET judul = ?, kategori = ?, alt_text = ?, gambar = ?, username = ?, ai_status = ?
              WHERE id = ?"
         );
-        $stmt->bind_param("sssssssi", $judul, $kategori, $alt_text, $gambar, $tanggal, $username, $ai_status, $id);
+        $stmt->bind_param("ssssssi", $judul, $kategori, $alt_text, $gambar, $username, $ai_status, $id);
         $simpan = $stmt->execute();
         $stmt->close();
+
+        if ($simpan && $gambar !== $lama['gambar']) {
+            hapus_foto_tak_terpakai($conn, $lama['gambar']);
+        }
     } else {
         // INSERT baru (gambar wajib)
         if ($gambar === '') {
@@ -111,19 +135,22 @@ if (isset($_POST['simpan'])) {
 // Handler HAPUS
 if (isset($_POST['hapus'])) {
     $id = (int) ($_POST['id'] ?? 0);
-    $gambar = basename((string) ($_POST['gambar'] ?? ''));
 
-    if ($gambar !== '') {
-        $filePath = __DIR__ . '/img/' . $gambar;
-        if (is_file($filePath)) {
-            unlink($filePath);
-        }
-    }
+    $stmt = $conn->prepare("SELECT gambar FROM gallery WHERE id = ?");
+    $stmt->bind_param("i", $id);
+    $stmt->execute();
+    $lama = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
 
     $stmt = $conn->prepare("DELETE FROM gallery WHERE id = ?");
     $stmt->bind_param("i", $id);
     $hapus = $stmt->execute();
     $stmt->close();
+
+    // File dihapus setelah datanya terhapus, dan hanya jika tidak dipakai data lain
+    if ($hapus && $lama) {
+        hapus_foto_tak_terpakai($conn, $lama['gambar']);
+    }
 
     if ($hapus) {
         echo "<script>
@@ -169,6 +196,9 @@ if (isset($_POST['hapus'])) {
             </div>
         </div>
     </div>
+
+    <!-- Pesan hasil analisis foto AI -->
+    <div id="aiNotice" aria-live="polite"></div>
 
     <!-- Tabel Gallery -->
     <div class="row">
@@ -274,9 +304,75 @@ if (isset($_POST['hapus'])) {
             },
             success: function(data) {
                 $("#resultGallery").html(data);
+            },
+            error: function(xhr) {
+                tampilkanPesan("danger", xhr.status === 401
+                    ? "Sesi login sudah berakhir. Silakan login ulang."
+                    : "Daftar gallery gagal dimuat. Periksa koneksi lalu muat ulang halaman.");
             }
         });
     }
+
+    function tampilkanPesan(jenis, pesan) {
+        $("<div>", { class: "alert alert-dismissible alert-" + jenis, role: "alert" })
+            .text(pesan)
+            .append('<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>')
+            .appendTo($("#aiNotice").empty());
+    }
+
+    // Tunggu dulu jika modal edit/hapus sedang terbuka agar isian tidak hilang
+    function muatUlangGallery() {
+        const modalTerbuka = $("#resultGallery .modal.show");
+        if (modalTerbuka.length) {
+            modalTerbuka.one("hidden.bs.modal", muatUlangGallery);
+            return;
+        }
+        loadGallery($("#searchGallery").val());
+    }
+
+    // Analisis foto dengan Gemini Vision
+    let analisisBerjalan = false;
+
+    $("#resultGallery").on("click", ".btn-analyze-gallery", function() {
+        if (analisisBerjalan) {
+            tampilkanPesan("info", "Masih ada analisis yang berjalan. Tunggu sampai selesai.");
+            return;
+        }
+
+        const tombol = $(this);
+        const isiTombol = tombol.html();
+        const saranManual = " Klik ikon pensil (Edit) untuk mengisinya.";
+
+        analisisBerjalan = true;
+        tombol.prop("disabled", true).html(
+            '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Menganalisis...'
+        );
+
+        $.ajax({
+            url: "ai_gallery_analyze.php",
+            type: "POST",
+            dataType: "json",
+            timeout: 45000,
+            data: {
+                gallery_id: tombol.data("id")
+            }
+        }).done(function(res) {
+            if (res.ok) {
+                tampilkanPesan("success", res.message);
+            } else {
+                tampilkanPesan("warning", (res.message || "Analisis foto AI gagal.") + saranManual);
+            }
+        }).fail(function(xhr) {
+            const pesan = xhr.responseJSON && xhr.responseJSON.message
+                ? xhr.responseJSON.message
+                : "Analisis foto gagal karena server tidak memberi jawaban yang benar. Anda tetap dapat mengisi kategori dan alt-text secara manual.";
+            tampilkanPesan("warning", pesan + (xhr.status === 401 ? "" : saranManual));
+        }).always(function() {
+            analisisBerjalan = false;
+            tombol.prop("disabled", false).html(isiTombol);
+            muatUlangGallery();
+        });
+    });
 
     // Muat data awal
     loadGallery();
