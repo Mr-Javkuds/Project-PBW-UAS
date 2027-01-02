@@ -11,6 +11,63 @@ if (!isset($conn)) {
 }
 
 require_once "upload_foto.php";
+require_once "ai_repository.php";
+
+/**
+ * Membaca dan merapikan isian manual tag, mood, suasana, dan ringkasan.
+ * Nilai kosong menjadi null agar sama dengan kondisi "belum diisi" di database.
+ */
+function baca_isian_manual(array $post): array {
+    $tags = [];
+    foreach (explode(',', (string) ($post['tags_manual'] ?? '')) as $tag) {
+        $tag = mb_strtolower(trim($tag), 'UTF-8');
+        $tag = preg_replace('/^#+\s*/u', '', $tag) ?? '';
+        $tag = preg_replace('/\s+/u', ' ', $tag) ?? '';
+        $tag = mb_substr($tag, 0, 50, 'UTF-8');
+        if ($tag !== '' && !in_array($tag, $tags, true)) {
+            $tags[] = $tag;
+        }
+    }
+
+    $mood = (string) ($post['mood'] ?? '');
+    $suasana = mb_substr(trim((string) ($post['suasana'] ?? '')), 0, 30, 'UTF-8');
+    // textarea mengirim baris baru sebagai \r\n, samakan dengan yang tersimpan
+    $ringkasan = str_replace("\r\n", "\n", (string) ($post['ringkasan'] ?? ''));
+    $ringkasan = mb_substr(trim($ringkasan), 0, 400, 'UTF-8');
+
+    return [
+        'tags'      => array_slice($tags, 0, 5),
+        'mood'      => in_array($mood, ['positif', 'netral', 'negatif'], true) ? $mood : null,
+        'suasana'   => $suasana !== '' ? $suasana : null,
+        'ringkasan' => $ringkasan !== '' ? $ringkasan : null,
+    ];
+}
+
+/**
+ * Mengambil data artikel yang tersimpan beserta tag-nya.
+ */
+function ambil_artikel(mysqli $conn, int $id): ?array {
+    $stmt = $conn->prepare("SELECT gambar, mood, suasana, ringkasan, ai_status FROM article WHERE id = ?");
+    $stmt->bind_param("i", $id);
+    $stmt->execute();
+    $artikel = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$artikel) {
+        return null;
+    }
+
+    $stmt = $conn->prepare("SELECT t.nama
+                            FROM article_tags at
+                            JOIN tags t ON t.id = at.tag_id
+                            WHERE at.article_id = ?");
+    $stmt->bind_param("i", $id);
+    $stmt->execute();
+    $artikel['tags'] = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'nama');
+    $stmt->close();
+
+    return $artikel;
+}
 
 // jika tombol simpan diklik
 if (isset($_POST['simpan'])) {
@@ -41,45 +98,70 @@ if (isset($_POST['simpan'])) {
         }
     }
 
+    $manual = baca_isian_manual($_POST);
+    $ada_isian = $manual['tags'] || $manual['mood'] || $manual['suasana'] || $manual['ringkasan'];
+
     // cek apakah ada id yang dikirimkan dari form
     if (isset($_POST['id']) && $_POST['id'] !== '') {
 
         // jika ada id, lakukan UPDATE
         $id = (int) $_POST['id'];
-        $gambar_lama = basename((string) ($_POST['gambar_lama'] ?? ''));
+        $lama = ambil_artikel($conn, $id);
 
-        if ($nama_gambar === '') {
-            // jika tidak ganti gambar
-            $gambar = $gambar_lama;
-        } elseif ($gambar_lama !== '') {
-            // jika ganti gambar, hapus gambar lama dengan aman
-            $oldFilePath = __DIR__ . '/img/' . $gambar_lama;
-            if (is_file($oldFilePath)) {
-                unlink($oldFilePath);
-            }
+        if ($lama === null) {
+            hapus_foto_tak_terpakai($conn, $gambar);
+            echo "<script>
+                alert('Artikel tidak ditemukan');
+                document.location='admin.php?page=article';
+            </script>";
+            exit;
         }
 
+        // jika tidak ganti gambar, pakai gambar yang tersimpan
+        if ($gambar === '') {
+            $gambar = $lama['gambar'];
+        }
+
+        // tanggal tidak ikut diubah agar posisi artikel di kalender mood tetap
         $stmt = $conn->prepare("UPDATE article
                                 SET
                                 judul = ?,
                                 isi = ?,
                                 gambar = ?,
-                                tanggal = ?,
                                 username = ?
                                 WHERE id = ?");
 
         $stmt->bind_param(
-            "sssssi",
+            "ssssi",
             $judul,
             $isi,
             $gambar,
-            $tanggal,
             $username,
             $id
         );
 
         $simpan = $stmt->execute();
         $stmt->close();
+
+        if ($simpan && $gambar !== $lama['gambar']) {
+            hapus_foto_tak_terpakai($conn, $lama['gambar']);
+        }
+
+        // form edit selalu mengirim isian lama, jadi bandingkan dulu:
+        // hasil AI hanya berubah menjadi 'manual' jika isinya memang diubah
+        $tags_lama = $lama['tags'];
+        $tags_baru = $manual['tags'];
+        sort($tags_lama);
+        sort($tags_baru);
+
+        $berubah = $tags_lama !== $tags_baru
+            || (string) $lama['mood'] !== (string) $manual['mood']
+            || (string) $lama['suasana'] !== (string) $manual['suasana']
+            || (string) $lama['ringkasan'] !== (string) $manual['ringkasan'];
+
+        if ($simpan && ($berubah || ($ada_isian && $lama['ai_status'] !== 'sukses'))) {
+            $simpan = saveArticleAiResult($conn, $id, $manual, $ada_isian ? 'manual' : 'belum');
+        }
 
     } else {
 
@@ -100,7 +182,13 @@ if (isset($_POST['simpan'])) {
         );
 
         $simpan = $stmt->execute();
+        $id = (int) $stmt->insert_id;
         $stmt->close();
+
+        // isian manual bersifat opsional
+        if ($simpan && $ada_isian) {
+            $simpan = saveArticleAiResult($conn, $id, $manual, 'manual');
+        }
     }
 
     if ($simpan) {
@@ -121,20 +209,17 @@ if (isset($_POST['simpan'])) {
 if (isset($_POST['hapus'])) {
 
     $id = (int) ($_POST['id'] ?? 0);
-    $gambar = basename((string) ($_POST['gambar'] ?? ''));
-
-    if ($gambar !== '') {
-        // hapus file gambar dari folder /img secara aman
-        $filePath = __DIR__ . '/img/' . $gambar;
-        if (is_file($filePath)) {
-            unlink($filePath);
-        }
-    }
+    $lama = ambil_artikel($conn, $id);
 
     $stmt = $conn->prepare("DELETE FROM article WHERE id = ?");
     $stmt->bind_param("i", $id);
     $hapus = $stmt->execute();
     $stmt->close();
+
+    // file gambar dihapus setelah datanya terhapus, dan hanya jika tidak dipakai data lain
+    if ($hapus && $lama !== null) {
+        hapus_foto_tak_terpakai($conn, $lama['gambar']);
+    }
 
     if ($hapus) {
         echo "<script>
@@ -185,6 +270,9 @@ if (isset($_POST['hapus'])) {
 
     </div>
     <!-- AKHIR BARIS TOMBOL DAN SEARCH -->
+
+    <!-- Pesan hasil analisis AI -->
+    <div id="aiNotice" aria-live="polite"></div>
 
     <div class="row">
         <div class="table-responsive">
@@ -262,6 +350,64 @@ if (isset($_POST['hapus'])) {
                             >
                         </div>
 
+                        <button
+                            type="button"
+                            class="btn btn-outline-secondary btn-sm"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#isianManual"
+                            aria-expanded="false"
+                            aria-controls="isianManual"
+                        >
+                            Isi Tag &amp; Mood Manual (Opsional)
+                        </button>
+
+                        <div class="collapse mt-3" id="isianManual">
+                            <div class="mb-3">
+                                <label for="tags_manual" class="form-label">Tag</label>
+                                <input
+                                    type="text"
+                                    class="form-control"
+                                    id="tags_manual"
+                                    name="tags_manual"
+                                    placeholder="alam, pagi, foto"
+                                >
+                                <div class="form-text">Pisahkan dengan koma, maksimal 5 tag.</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="mood" class="form-label">Mood</label>
+                                <select class="form-select" id="mood" name="mood">
+                                    <option value="">Belum diisi</option>
+                                    <option value="positif">Positif</option>
+                                    <option value="netral">Netral</option>
+                                    <option value="negatif">Negatif</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="suasana" class="form-label">Suasana</label>
+                                <input
+                                    type="text"
+                                    class="form-control"
+                                    id="suasana"
+                                    name="suasana"
+                                    maxlength="30"
+                                    placeholder="tenang"
+                                >
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="ringkasan" class="form-label">Ringkasan (TL;DR)</label>
+                                <textarea
+                                    class="form-control"
+                                    id="ringkasan"
+                                    name="ringkasan"
+                                    rows="2"
+                                    maxlength="400"
+                                ></textarea>
+                            </div>
+                        </div>
+
                     </div>
 
                     <div class="modal-footer">
@@ -293,9 +439,76 @@ if (isset($_POST['hapus'])) {
             },
             success: function(data) {
                 $("#result").html(data);
+            },
+            error: function(xhr) {
+                tampilkanPesan("danger", xhr.status === 401
+                    ? "Sesi login sudah berakhir. Silakan login ulang."
+                    : "Daftar artikel gagal dimuat. Periksa koneksi lalu muat ulang halaman.");
             }
         });
     }
+
+    function tampilkanPesan(jenis, pesan) {
+        $("<div>", { class: "alert alert-dismissible alert-" + jenis, role: "alert" })
+            .text(pesan)
+            .append('<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>')
+            .appendTo($("#aiNotice").empty());
+    }
+
+    // muat ulang tabel, tetapi tunggu dulu jika modal edit/hapus sedang terbuka
+    // agar isian yang sedang diketik tidak hilang
+    function muatUlangTabel() {
+        const modalTerbuka = $("#result .modal.show");
+        if (modalTerbuka.length) {
+            modalTerbuka.one("hidden.bs.modal", muatUlangTabel);
+            return;
+        }
+        loadData($("#search").val());
+    }
+
+    // analisis AI untuk satu artikel
+    let analisisBerjalan = false;
+
+    $("#result").on("click", ".btn-analyze-article", function() {
+        if (analisisBerjalan) {
+            tampilkanPesan("info", "Masih ada analisis yang berjalan. Tunggu sampai selesai.");
+            return;
+        }
+
+        const tombol = $(this);
+        const isiTombol = tombol.html();
+        const saranManual = " Klik ikon pensil (Edit) untuk mengisinya.";
+
+        analisisBerjalan = true;
+        tombol.prop("disabled", true).html(
+            '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Menganalisis...'
+        );
+
+        $.ajax({
+            url: "ai_analyze.php",
+            type: "POST",
+            dataType: "json",
+            timeout: 40000,
+            data: {
+                article_id: tombol.data("id")
+            }
+        }).done(function(res) {
+            if (res.ok) {
+                tampilkanPesan("success", res.message);
+            } else {
+                tampilkanPesan("warning", (res.message || "Analisis AI gagal.") + saranManual);
+            }
+        }).fail(function(xhr) {
+            const pesan = xhr.responseJSON && xhr.responseJSON.message
+                ? xhr.responseJSON.message
+                : "Analisis AI gagal karena server tidak memberi jawaban yang benar. Anda tetap dapat mengisi tag dan mood secara manual.";
+            tampilkanPesan("warning", pesan + (xhr.status === 401 ? "" : saranManual));
+        }).always(function() {
+            analisisBerjalan = false;
+            tombol.prop("disabled", false).html(isiTombol);
+            muatUlangTabel();
+        });
+    });
 
     // panggil fungsi pada saat awal load halaman article
     loadData();

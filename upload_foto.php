@@ -71,3 +71,42 @@ function upload_foto(array $File): array {
 
     return $hasil;
 }
+
+/**
+ * Menghapus file foto di folder img/ hanya jika tidak lagi dipakai
+ * artikel, galeri, atau gambar tetap di halaman publik.
+ * Panggil setelah baris di database diubah atau dihapus.
+ */
+function hapus_foto_tak_terpakai(mysqli $conn, string $namaFile): void {
+
+    $namaFile = basename($namaFile);
+
+    // Gambar yang ditulis langsung di index.php
+    $fotoTetap = array('logo-dino.png', 'foto-profile.png', 'IMG_20250131_111430_first.jpg');
+
+    if ($namaFile === '' || in_array($namaFile, $fotoTetap, true)) {
+        return;
+    }
+
+    $stmt = $conn->prepare("SELECT
+                                (SELECT COUNT(*) FROM article WHERE gambar = ?) +
+                                (SELECT COUNT(*) FROM gallery WHERE gambar = ?) AS total");
+    if (!$stmt) {
+        return;
+    }
+
+    $stmt->bind_param("ss", $namaFile, $namaFile);
+    $berhasil = $stmt->execute();
+    $row = $berhasil ? $stmt->get_result()->fetch_assoc() : null;
+    $stmt->close();
+
+    // Jika ragu (query gagal), file dibiarkan
+    if (!$row || (int) $row['total'] > 0) {
+        return;
+    }
+
+    $path = __DIR__ . '/img/' . $namaFile;
+    if (is_file($path)) {
+        unlink($path);
+    }
+}
