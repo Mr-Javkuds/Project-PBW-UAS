@@ -380,3 +380,17 @@ body.dark-theme .mood-toolbar .form-select {
     transition: none;
   }
 }
+
+/* Di layar kecil, tag menjadi satu baris yang bisa digeser agar artikel cepat terlihat */
+@media (max-width: 575.98px) {
+  .tag-filter-bar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+  }
+
+  .tag-filter-bar .tag-pill {
+    flex-shrink: 0;
+  }
+}
